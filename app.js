@@ -1,41 +1,640 @@
 'use strict';
-const D=window.SHAARAWI_CATALOG, $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), money=n=>'₪'+Number(n).toLocaleString('en',{maximumFractionDigits:2}), icon=(d)=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';
-const storeBy=new Map(D.stores.map(s=>[s.id,s])), productBy=new Map(D.products.map(p=>[p.id,p]));let active='',selectedStore=null,menuGroup='',cart=[],history=[],session=null,pending=false,waitTimer=null,lastQuestion='',detailId=null;
-try{cart=JSON.parse(localStorage.getItem('shaara-demo-cart-v3')||'[]').filter(x=>productBy.has(x.id)&&Number.isFinite(x.price)&&x.qty>0)}catch{}
-const norm=s=>String(s??'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064b-\u065f]/g,'').trim();
-function price(p){return p.base!==null?money(p.base):p.range?'من '+money(Math.min(...p.range)):'السعر غير منشور'}
-function findProducts(query,limit=505){const q=norm(query);if(!q)return [];const stop=new Set(['كم','شو','سعر','اسعار','عندكم','بدي','من','في','عن','هل','عند','ايش','ممكن','مطعم','متجر','ال','مع','اللي','يوجد','فيه','شيكل','اريد','سعره','وين','منيو','قائمة']);let words=q.split(/\s+/).filter(w=>w.length>1&&!stop.has(w));if(!words.length)words=[q];const out=D.products.map(p=>{let name=norm(p.name),st=norm(storeBy.get(p.store).name),group=norm(p.group),desc=norm(p.description);let score=words.reduce((v,w)=>v+(name.includes(w)?7:st.includes(w)?4:group.includes(w)?2:desc.includes(w)?1:0),0);if(name.includes(q))score+=20;return{p,score}}).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||Number(b.p.available)-Number(a.p.available));return out.slice(0,limit).map(x=>x.p)}
-function findStores(q){const n=norm(q);return D.stores.filter(s=>n&&[norm(s.name),norm(s.category)].some(x=>x.includes(n)||n.includes(x)))}
-function save(){try{localStorage.setItem('shaara-demo-cart-v3',JSON.stringify(cart))}catch{}$('count').textContent=cart.reduce((n,x)=>n+x.qty,0)}
-function img(src,alt,cls=''){return src?'<img class="'+cls+'" src="'+esc(src)+'" alt="'+esc(alt)+'" loading="lazy">':''}
-function card(s){return '<button class="store" onclick="store('+s.id+')"><div class="store-art"><span class="store-fallback">'+esc(s.name)+'</span>'+img(s.img,s.name)+'</div><div class="store-info"><small>'+esc(s.category)+'</small><h3>'+esc(s.name)+'</h3><p>'+esc(s.description||s.category)+'</p><div class="store-bottom"><span>'+s.count+' صنف</span>'+icon('M19 12H5 M12 5l-7 7 7 7')+'</div></div></button>'}
-function productCard(p){const s=storeBy.get(p.store);return '<button class="product-card" onclick="product('+p.id+')"><div class="product-top"><span class="product-group">'+esc(p.group)+'</span><span class="product-status '+(!p.available?'out':'')+'">'+(p.available?'متوفر':'غير متوفر')+'</span></div><h3>'+esc(p.name)+'</h3><p>'+esc(selectedStore?(p.description||''):(s.name+(p.description?' · '+p.description:'')))+'</p><div class="product-bottom"><b>'+esc(price(p))+'</b><span class="plus">'+(p.base===null&&!p.range?'←':'+')+'</span></div></button>'}
-function render(){const q=$('search').value.trim();$('cats').innerHTML=D.cats.map(c=>'<button class="cat '+(active===c.name?'active':'')+'" onclick="selectCat('+c.id+')"><span class="cat-icon">'+c.icon+'</span>'+esc(c.name)+'</button>').join('');$('store-title').textContent=active||'المتاجر والمطاعم';const results=D.stores.filter(s=>(!active||s.category===active)&&(!q||norm([s.name,s.category,s.description].join(' ')).includes(norm(q))));$('store-grid').innerHTML=results.map(card).join('')||'<div class="empty">لا توجد متاجر ظاهرة في هذه المعاينة. <a href="'+esc(D.cats.find(c=>c.name===active)?.url||'https://shaarawi.store/')+'" target="_blank" rel="noopener">تصفّح القسم الأصلي ←</a></div>';const products=q?findProducts(q).filter(p=>!active||storeBy.get(p.store).category===active):[];$('search-products').hidden=!q;$('search-product-count').textContent=products.length+' صنف مطابق';$('search-product-grid').innerHTML=products.map(productCard).join('')||'<p class="muted">لا توجد أصناف مطابقة.</p>';imageFallbacks()}
-function selectCat(id){const c=D.cats.find(c=>c.id===id);active=active===c.name?'':c.name;render();$('stores').scrollIntoView({behavior:'smooth'})}
-function home(){selectedStore=null;menuGroup='';$('home-view').hidden=false;$('menu-view').hidden=true;historyReplace('#');render();window.scrollTo({top:0,behavior:'smooth'})}
-function historyReplace(hash){if(location.hash!==hash)historyState(hash)}
-function historyState(hash){window.history.replaceState(null,'',hash)}
-function store(id){const s=storeBy.get(id);if(!s)return;selectedStore=id;menuGroup='';$('home-view').hidden=true;$('menu-view').hidden=false;historyReplace('#store-'+id);$('menu-hero').innerHTML='<div class="menu-photo">'+img(s.img,s.name)+'</div><div class="menu-copy"><div class="eyebrow">'+esc(s.category)+'</div><h1>'+esc(s.name)+'</h1><p>'+esc(s.description)+'</p><div class="menu-meta"><span>'+s.count+' صنف في القائمة</span><a href="'+esc(s.url)+'" target="_blank" rel="noopener">المتجر الأصلي ↗</a></div></div>';$('menu-search').value='';renderMenu();window.scrollTo({top:0,behavior:'smooth'});imageFallbacks()}
-function renderMenu(){const all=D.products.filter(p=>p.store===selectedStore),groups=[...new Set(all.map(p=>p.group))];$('menu-groups').innerHTML='<button class="chip '+(!menuGroup?'selected':'')+'" onclick="filterMenu(0)">الكل</button>'+groups.map((g,i)=>'<button class="chip '+(menuGroup===g?'selected':'')+'" onclick="filterMenu('+(i+1)+')">'+esc(g)+'</button>').join('');const q=norm($('menu-search').value);const list=all.filter(p=>(!menuGroup||p.group===menuGroup)&&(!q||norm(p.name+' '+p.description).includes(q)));$('menu-count').textContent=list.length+' صنف';$('menu-products').innerHTML=list.map(productCard).join('')||'<div class="empty">لا توجد أصناف منشورة هنا. <a href="'+esc(storeBy.get(selectedStore).url)+'" target="_blank" rel="noopener">راجع المتجر الأصلي ←</a></div>'}
-function filterMenu(i){const gs=[...new Set(D.products.filter(p=>p.store===selectedStore).map(p=>p.group))];menuGroup=i?gs[i-1]:'';renderMenu()}
-function modal(content){$('modal-content').innerHTML=content;$('overlay').classList.add('open');document.body.style.overflow='hidden';$('overlay').querySelector('.close').focus()}
-function hide(){$('overlay').classList.remove('open');document.body.style.overflow='';detailId=null;endChat()}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()});
-function product(id){const p=productBy.get(id);if(!p)return;detailId=id;const s=storeBy.get(p.store);const fields=p.options.map((g,i)=>'<fieldset class="option-group" data-group="'+i+'"><legend>'+esc(g.name)+' <small>'+ (g.required?'مطلوب':'اختياري')+(g.max===1?' · اختيار واحد':' · حتى '+g.max)+'</small></legend>'+(!g.required&&g.max===1?'<label class="option"><input type="radio" name="g'+i+'" value="" checked> بدون اختيار</label>':'')+g.items.map((o,j)=>'<label class="option"><input name="g'+i+'" type="'+(g.max===1?'radio':'checkbox')+'" value="'+j+'" onchange="updatePrice(event)"><span>'+esc(o.name==='Custom Input'?'قيمة مخصصة (لا تؤثر على سعر اللقطة)':o.name)+'</span><b>'+ (o.full?money(o.price):o.price===0?'':('+'+money(o.price)))+'</b></label>').join('')+'</fieldset>').join('');modal('<div class="eyebrow">'+esc(s.name)+'</div><h2>'+esc(p.name)+'</h2><p class="muted">'+esc(p.description)+'</p><p class="detail-price">'+esc(price(p))+'</p>'+(!p.available?'<p class="muted">غير متوفر في لقطة البيانات.</p>':'')+fields+'<div class="qty-row"><label for="qty">الكمية</label><button class="step" onclick="step(-1)">−</button><input id="qty" type="number" min="1" max="99" value="1" oninput="updatePrice()"><button class="step" onclick="step(1)">+</button></div><p id="detail-error" class="muted"></p><button class="btn full" id="add-cart" onclick="addDetail()" '+(!p.available?'disabled':'')+'>أضف إلى السلة</button><p class="muted"><a target="_blank" rel="noopener" href="'+esc(p.url)+'">الصنف على الموقع الأصلي ↗</a></p>');updatePrice()}
-function choices(){const p=productBy.get(detailId);if(!p)return {valid:false};let base=p.base,extra=0,full=[],names=[],error='';p.options.forEach((g,i)=>{const checked=[...document.querySelectorAll('[name="g'+i+'"]:checked')].filter(el=>el.value!=='');if(g.required&&!checked.length)error='اختر '+g.name;if(checked.length>g.max)error='الحد الأعلى '+g.max+' من '+g.name;for(const c of checked){const o=g.items[+c.value];if(!o)continue;names.push(g.name+': '+o.name);if(o.full)full.push(o.price);else extra+=o.price}});if(full.length>1)error='اختر مواصفة سعرية واحدة.';if(full.length===1)base=full[0];if(base===null)error=error||'السعر غير منشور أو يحتاج تحديد المواصفات.';if(!p.available)error='الصنف غير متوفر في لقطة البيانات.';const qty=Math.max(1,Math.min(99,parseInt($('qty')?.value,10)||1));return {valid:!error,unit:base===null?null:base+extra,qty,names,error}}
-function updatePrice(e){if(!detailId||!$('add-cart'))return;const p=productBy.get(detailId);if(e?.target?.type==='checkbox'){const i=+e.target.name.slice(1),g=p.options[i];if(document.querySelectorAll('[name="g'+i+'"]:checked').length>g.max)e.target.checked=false}const x=choices();$('detail-error').textContent=x.error;$('add-cart').disabled=!x.valid;$('add-cart').textContent='أضف إلى السلة'+(x.valid?' — '+money(x.unit*x.qty):'')}
-function step(v){$('qty').value=Math.max(1,Math.min(99,(+ $('qty').value||1)+v));updatePrice()}
-function addDetail(){const x=choices(),p=productBy.get(detailId);if(!x.valid)return;const key=p.id+'|'+x.names.join('|');let i=cart.findIndex(v=>v.key===key);if(i>=0)cart[i].qty+=x.qty;else cart.push({key,id:p.id,price:x.unit,qty:x.qty,options:x.names});save();hide();toast('تمت إضافة '+p.name+' إلى السلة')}
-function toast(message){const t=$('toast');t.textContent=message;t.classList.add('visible');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('visible'),3000)}
-function showCart(){modal('<h2>سلة المعاينة</h2>'+(cart.length?cart.map((x,i)=>{const p=productBy.get(x.id);return '<div class="cart-item"><div><b>'+esc(p.name)+'</b><small>'+esc(storeBy.get(p.store).name)+'</small><small>'+esc(x.options.join(' · '))+'</small><b>'+money(x.qty*x.price)+'</b></div><div class="cart-qty"><button class="step" onclick="changeCart('+i+',-1)">−</button>'+x.qty+'<button class="step" onclick="changeCart('+i+',1)">+</button><button class="add" onclick="removeItem('+i+')">حذف</button></div></div>'}).join(''):'<div class="empty">السلة فارغة.</div>')+'<div class="total"><span>المجموع</span><b>'+money(cart.reduce((a,x)=>a+x.qty*x.price,0))+'</b></div><p class="muted">هذه معاينة؛ لا يتم إرسال طلب حقيقي. رسوم التوصيل غير مؤكدة.</p><a class="btn full" href="https://shaarawi.store/cart.php" target="_blank" rel="noopener">انتقل للموقع الأصلي للطلب ↗</a>')}
-function changeCart(i,n){cart[i].qty+=n;if(cart[i].qty<1)cart.splice(i,1);save();showCart()}function removeItem(i){cart.splice(i,1);save();showCart()}
-function special(){modal('<h2>توصاية خاصة</h2><textarea rows="5" placeholder="اكتب شو بدك..."></textarea><p class="muted">هذا الحقل للمعاينة فقط. لا يتم إرسال أو حفظ التوصاية.</p><a class="btn full" target="_blank" rel="noopener" href="https://shaarawi.store/special_order.php">اكتب توصايتك على الموقع الأصلي ↗</a>')}
-function chat(){modal('<div class="chat-header"><span class="assistant-mark">✦</span><div><h2>مساعد الشعراوية</h2><small id="chat-status">مساعد الكتالوج · 505 صنف</small></div></div><p class="muted">يمكن البحث عن الأسعار والأحجام والمطاعم. لا تكتب بيانات شخصية. عند تفعيل الذكاء الاصطناعي تُرسل رسالتك إلى ElevenLabs وقد تُحفظ لمدة 7 أيام.</p><button id="ai-connect" class="connect-btn" onclick="connectAI()">✦ تفعيل المساعد الذكي</button><div id="log" class="chat-log"><div class="msg">أهلاً فيك! شو بتحب تعرف عن متاجر الشعراوية؟</div></div><form class="chat-row" onsubmit="ask(event)"><input id="question" placeholder="مثلاً: كم سعر كرسبي تشيز برجر؟" required><button class="btn">إرسال</button></form><p class="muted">المعلومات حسب لقطة 7 ديسمبر 2026، وليست أسعاراً أو توفرًا لحظيًا.</p>');for(const m of history)appendMessage(m.text,m.user,false)}
-function appendMessage(t,user,record=true){if(record)history.push({text:t,user});if(!$('log'))return;const el=document.createElement('div');el.className='msg'+(user?' me':'');el.textContent=t;$('log').append(el);$('log').scrollTop=$('log').scrollHeight}
-function dataSearch(q){return{date:D.date,products:findProducts(q,12).map(p=>({id:p.id,name:p.name,store:storeBy.get(p.store).name,store_id:p.store,base_price:p.base,price_range:p.range,available:p.available,options:p.options.map(g=>({name:g.name,required:g.required,max:g.max,choices:g.items}))})),stores:findStores(q).map(s=>({id:s.id,name:s.name,count:s.count,description:s.description}))}}
-function localAnswer(q){const n=norm(q);if(/(توصيل|دلفري|رسوم|منطقه|كم دقيقه)/.test(n))return 'رسوم التوصيل ومدته ومناطقه غير مؤكدة في اللقطة. تواصل مع الدعم المنشور: +972569704442.';if(/(واتساب|تواصل|رقم|دعم)/.test(n))return 'واتساب دعم الشعراوية: +972569704442.';let ps=findProducts(q,5);if(ps.length)return ps.map(p=>p.name+' — '+price(p)+' ('+storeBy.get(p.store).name+')'+(!p.available?' · غير متوفر':'')).join('\n')+'\nالأسعار حسب لقطة 7 ديسمبر 2026.';const ss=findStores(q);return ss.length?ss.map(s=>s.name+' — '+s.count+' صنف · '+s.description).join('\n'):'لم أجد نتيجة مطابقة في الكتالوج. جرّب اسم الصنف أو المتجر.'}
-async function connectAI(){const b=$('ai-connect');if(session||!b)return;b.disabled=true;b.textContent='جاري الاتصال...';try{const {Conversation}=await import('https://esm.sh/@elevenlabs/client');session=await Conversation.startSession({agentId:'agent_7801m97z7z4df1mbrryn2r6mekew',textOnly:true,connectionType:'websocket',clientTools:{search_catalog:async({query})=>dataSearch(query),get_product:async({product_id})=>productBy.get(Number(product_id))||{error:'not found'},get_store:async({store_id})=>{const id=Number(store_id);return storeBy.has(id)?{...storeBy.get(id),menu:D.products.filter(p=>p.store===id).map(p=>({id:p.id,name:p.name,base:p.base,range:p.range,available:p.available}))}:{error:'not found'}}},onMessage:m=>{if(m.source==='ai'&&m.message){clearTimeout(waitTimer);pending=false;appendMessage(m.message,false)}},onDisconnect:()=>{session=null;if($('chat-status'))$('chat-status').textContent='بحث محلي في الكتالوج';if($('ai-connect')){$('ai-connect').disabled=false;$('ai-connect').textContent='✦ إعادة الاتصال'}},onError:()=>{if($('chat-status'))$('chat-status').textContent='تعذر الاتصال — بحث محلي'}});if(!$('log')||!$('overlay').classList.contains('open')){await endChat();return}$('chat-status').textContent='متصل بالمساعد الذكي';b.textContent='المساعد متصل';}catch{session=null;if($('chat-status'))$('chat-status').textContent='تعذر الاتصال — بحث محلي';if(b.isConnected){b.disabled=false;b.textContent='✦ إعادة المحاولة'}}}
-function ask(e){e.preventDefault();const q=$('question').value.trim();if(!q||pending)return;$('question').value='';appendMessage(q,true);lastQuestion=q;if(session){try{pending=true;session.sendUserMessage(q);waitTimer=setTimeout(()=>{pending=false;appendMessage(localAnswer(q),false);endChat()},15000);return}catch{pending=false}}appendMessage(localAnswer(q),false)}
-async function endChat(){clearTimeout(waitTimer);pending=false;const s=session;session=null;if(s)try{await s.endSession()}catch{}}
-function imageFallbacks(){document.querySelectorAll('img').forEach(i=>{if(i.dataset.bound)return;i.dataset.bound='1';const fail=()=>{i.style.display='none'};i.addEventListener('error',fail);if(i.complete&&!i.naturalWidth)fail()})}
-save();render();imageFallbacks();const route=location.hash.match(/^#store-(\d+)$/);if(route&&storeBy.has(+route[1]))store(+route[1]);
+
+const { date, cats, stores, products } = window.SHAARAWI_CATALOG;
+const official = 'https://www.shaarawi.store/';
+const support = 'https://wa.me/972569704442';
+const storageKey = 'shaarawi-cart-v1';
+const storePageSize = 8;
+const icons = {
+  arrow: '<path d="M20 12H4m6-6-6 6 6 6"/>',
+  bag: '<path d="M5 8h14l2 13H3L5 8Zm4 2V6a3 3 0 0 1 6 0v4"/>',
+  pin: '<path d="M20 10c0 5-8 11-8 11s-8-6-8-11a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+  edit: '<path d="M13 5H5v15h15v-8M9 15l4-1L21 6l-3-3-8 8-1 4Z"/>',
+  search: '<circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4 4"/>',
+  shop: '<path d="M4 11v9h16v-9M3 7l2-4h14l2 4v4H3V7Zm6 13v-5h6v5M3 7h18"/>',
+  bike: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="m5.5 17 4-8 3 8h-7m7 0 4-10h-3m-6 2h4m5-2 2 10"/>',
+  chat: '<path d="M20 11.5a8 8 0 0 1-8 8 8 8 0 0 1-3.5-.8L4 20l1.1-4.3a8 8 0 1 1 14.9-4.2Z"/><path d="M9 12h6"/>'
+};
+
+const categoryList = document.querySelector('#category-list');
+const search = document.querySelector('#search');
+const grid = document.querySelector('#store-grid');
+const dialog = document.querySelector('#dialog');
+const content = document.querySelector('#dialog-content');
+const count = document.querySelector('#cart-count');
+const toast = document.querySelector('#toast');
+const menuView = document.querySelector('#menu-view');
+const homeView = document.querySelector('#home-view');
+const menuSearch = document.querySelector('#menu-search');
+const menuGroups = document.querySelector('#menu-groups');
+const menuProducts = document.querySelector('#menu-products');
+const globalProducts = document.querySelector('#global-products');
+const moreStores = document.querySelector('#more-stores');
+const storeById = new Map(stores.map(store => [store.id, store]));
+const productById = new Map(products.map(product => [product.id, product]));
+const productsByStore = new Map(stores.map(store => [store.id, []]));
+const money = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+const categoryPriority = [6, 7, 14, 11, 57];
+
+let categoryId = null;
+let storeLimit = storePageSize;
+let dialogTrigger = null;
+let activeStore = null;
+let activeGroup = '';
+let toastTimer;
+let assistantSession = null;
+let assistantAttempt = 0;
+let answerTimeout;
+let pendingQuestion = '';
+
+function icon(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => entities[character]);
+}
+
+function normalize(value) {
+  return value.normalize('NFKD').replace(/[\u064b-\u065f\u0670ـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase().trim();
+}
+
+function searchTerms(value) {
+  return normalize(value).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+function matches(value, terms) {
+  return terms.every(term => value.includes(term));
+}
+
+function price(amount) {
+  return `<bdi class="price">₪${money.format(amount)}</bdi>`;
+}
+
+function productPrice(product) {
+  if (!product.available) return 'غير متوفر في الكتالوج';
+  if (product.range) return product.range.map(price).join(' – ');
+  return product.base === null ? 'السعر على الموقع الرسمي' : price(product.base);
+}
+
+function external(url, label, style = 'outline') {
+  return `<a class="button ${style}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label} ${icon('arrow')}</a>`;
+}
+
+for (const product of products) productsByStore.get(product.store).push(product);
+for (const element of document.querySelectorAll('[data-icon]')) element.innerHTML = icon(element.dataset.icon);
+
+const featured = [51, 31, 45, 47, 49, 54, 50, 55];
+const orderedStores = [...featured.map(id => storeById.get(id)), ...stores.filter(store => !featured.includes(store.id))];
+const productSearch = new Map(products.map(product => [product.id, normalize(`${product.name} ${product.group} ${product.description}`)]));
+const storeSearch = new Map(stores.map(store => [store.id, normalize(`${store.name} ${store.category} ${store.description}`)]));
+
+function matchingProducts(store, terms) {
+  const menu = productsByStore.get(store.id);
+  if (!terms.length || matches(storeSearch.get(store.id), terms)) return menu;
+  return menu.filter(product => matches(`${storeSearch.get(store.id)} ${productSearch.get(product.id)}`, terms));
+}
+
+function renderStores() {
+  const terms = searchTerms(search.value);
+  const category = cats.find(item => item.id === categoryId);
+  const results = orderedStores.filter(store => {
+    if (category && store.category !== category.name) return false;
+    return matches(storeSearch.get(store.id), terms) || matchingProducts(store, terms).length > 0;
+  });
+  document.querySelector('#store-title').textContent = category?.name ?? 'مطاعم ومتاجر الشعراوية';
+  document.querySelector('#result-summary').textContent = results.length ? `${results.length} متجر متاح للتصفّح` : 'لا توجد متاجر مطابقة.';
+  for (const button of categoryList.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.id) === categoryId));
+  }
+  const foundProducts = terms.length ? results.flatMap(store => matchingProducts(store, terms)) : [];
+  globalProducts.hidden = !terms.length;
+  document.querySelector('#global-product-list').innerHTML = terms.length ? productRows(foundProducts, true) : '';
+  grid.innerHTML = results.slice(0, storeLimit).map(store => {
+    const number = matchingProducts(store, terms).length;
+    return `<article>
+      <a class="store-card" href="#store-${store.id}">
+        <span class="store-image">${icon('shop')}<img src="assets/store-${store.id}.webp" ${[46, 49, 51, 56].includes(store.id) ? 'class="fallback-logo"' : ''} alt="" width="320" height="190" loading="lazy"></span>
+        <span class="store-info">
+          <span class="store-type">${escapeHtml(store.category)}</span>
+          <strong class="store-name">${escapeHtml(store.name)}</strong>
+          <span class="store-details"><span>${number ? `${number} صنف في الكتالوج` : 'افتح القائمة الرسمية'}</span>${icon('arrow')}</span>
+        </span>
+      </a>
+    </article>`;
+  }).join('') || `<div class="empty">${terms.length
+    ? '<button class="button outline" type="button" data-action="clear">مسح البحث</button>'
+    : external(category?.url ?? official, 'تصفّح على الموقع الرسمي')}</div>`;
+  moreStores.hidden = results.length <= storeLimit;
+}
+
+categoryList.innerHTML = [...cats].sort((a, b) => {
+  const rank = id => categoryPriority.includes(id) ? categoryPriority.indexOf(id) : categoryPriority.length;
+  return rank(a.id) - rank(b.id);
+}).map(category => `<button class="category" type="button" data-action="category" data-id="${category.id}" aria-pressed="false">
+  <span class="category-icon">${category.icon}</span><span>${escapeHtml(category.name)}</span>
+</button>`).join('');
+
+function selectCategory(id) {
+  categoryId = categoryId === id ? null : id;
+  search.value = '';
+  storeLimit = storePageSize;
+  renderStores();
+  document.querySelector('#stores').scrollIntoView();
+}
+
+function showDialog(title, body) {
+  if (!dialog.open) {
+    dialogTrigger = document.activeElement;
+    dialog.showModal();
+  }
+  content.innerHTML = `<h2 id="dialog-title" tabindex="-1">${escapeHtml(title)}</h2>${body}`;
+  content.querySelector('h2').focus();
+  dialog.scrollTop = 0;
+}
+
+dialog.addEventListener('close', () => {
+  stopAssistant();
+  dialogTrigger?.focus({ preventScroll: true });
+});
+dialog.addEventListener('click', event => {
+  if (event.target !== dialog) return;
+  const bounds = dialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+});
+
+function productRows(list, includeStore = false) {
+  return list.map(product => `<div class="menu-row">
+    <div><strong>${escapeHtml(product.name)}</strong><small>${includeStore ? escapeHtml(storeById.get(product.store).name) + ' · ' : ''}${productPrice(product)}</small></div>
+    <button class="button outline" type="button" data-action="product" data-id="${product.id}" aria-label="تفاصيل ${escapeHtml(product.name)}">التفاصيل</button>
+  </div>`).join('') || '<p class="empty">لا توجد أصناف مطابقة في الكتالوج.</p>';
+}
+
+function renderMenu() {
+  if (!activeStore) return;
+  const terms = searchTerms(menuSearch.value);
+  const items = productsByStore.get(activeStore.id).filter(product =>
+    (!activeGroup || product.group === activeGroup) && matches(productSearch.get(product.id), terms));
+  document.querySelector('#menu-count').textContent = `${items.length} صنف`;
+  for (const button of menuGroups.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.group === activeGroup));
+  }
+  menuProducts.innerHTML = productRows(items);
+}
+
+function renderRoute() {
+  const hash = window.location.hash;
+  const route = /^#store-(\d+)$/.exec(hash);
+  const store = route && storeById.get(Number(route[1]));
+  homeView.hidden = Boolean(store);
+  menuView.hidden = !store;
+  activeStore = store || null;
+  if (!store) {
+    document.title = 'الشعراوية | مطاعم ومتاجر قريبة منك';
+    if (/^#[a-z-]+$/.test(hash)) document.getElementById(hash.slice(1))?.scrollIntoView();
+    return;
+  }
+
+  document.title = `${store.name} | الشعراوية`;
+  document.querySelector('#menu-hero').innerHTML = `
+    <div class="menu-copy">
+      <p class="store-type">${escapeHtml(store.category)}</p>
+      <h1 id="menu-title" tabindex="-1">${escapeHtml(store.name)}</h1>
+      <p class="muted">${escapeHtml(store.description)}</p>
+      ${external(store.url, 'القائمة الرسمية', 'primary')}
+    </div>
+    <img src="assets/store-${store.id}.webp" alt="" width="640" height="360">
+  `;
+  const groups = ['', ...new Set(productsByStore.get(store.id).map(product => product.group))];
+  menuGroups.innerHTML = groups.length > 1 ? groups.map(group =>
+    `<button class="button outline" type="button" data-action="menu-group" data-group="${escapeHtml(group)}">${escapeHtml(group || 'الكل')}</button>`).join('') : '';
+  activeGroup = '';
+  menuSearch.value = '';
+  renderMenu();
+  document.querySelector('#menu-title').focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function selectionFor(product, selections) {
+  if (!Array.isArray(selections) || selections.length !== product.options.length) return null;
+  const selected = [];
+  for (const [index, group] of product.options.entries()) {
+    const indexes = selections[index];
+    if (!Array.isArray(indexes) || new Set(indexes).size !== indexes.length || indexes.length > group.max || (group.required && !indexes.length)) return null;
+    for (const itemIndex of indexes) {
+      if (!Number.isInteger(itemIndex) || !group.items[itemIndex]) return null;
+      selected.push(group.items[itemIndex]);
+    }
+  }
+  const full = selected.filter(item => item.full);
+  if (full.length > 1) return null;
+  const base = full[0]?.price ?? product.base;
+  return { selected, total: base === null ? null : base + selected.filter(item => !item.full).reduce((sum, item) => sum + item.price, 0) };
+}
+
+function readCart() {
+  try {
+    const current = localStorage.getItem(storageKey);
+    const entries = current === null ? migrateCart() : JSON.parse(current);
+    if (!Array.isArray(entries)) return [];
+    return entries.filter(entry => {
+      const product = productById.get(entry?.id);
+      return product?.available && Number.isInteger(entry.quantity) && entry.quantity >= 1 && selectionFor(product, entry.selections)?.total != null;
+    });
+  } catch {
+    return [];
+  }
+}
+
+function migrateCart() {
+  const old = JSON.parse(localStorage.getItem('shaara-demo-cart-v3') ?? '[]');
+  if (!Array.isArray(old)) return [];
+  return old.flatMap(entry => {
+    const product = productById.get(entry?.id);
+    if (!product || !Array.isArray(entry.options)) return [];
+    const selections = product.options.map(group => group.items.flatMap((item, index) =>
+      entry.options.includes(`${group.name}: ${item.name}`) ? [index] : []));
+    const quantity = Number(entry.qty);
+    return [{ id: product.id, selections, quantity }];
+  });
+}
+
+const cart = readCart();
+
+function updateCart() {
+  count.textContent = cart.reduce((sum, entry) => sum + entry.quantity, 0);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(cart));
+  } catch {
+    // The cart remains usable in memory when browser storage is disabled.
+  }
+}
+
+function showProduct(id) {
+  const product = productById.get(id);
+  const back = '<button class="button outline" type="button" data-action="close">رجوع للقائمة</button>';
+  const header = `<p class="dialog-intro">${productPrice(product)} ${escapeHtml(product.description)}</p>`;
+  if (!product.available || (product.base === null && !product.range)) {
+    showDialog(product.name, header + `<div class="dialog-actions">${external(product.url, 'عرض الصنف رسميًا', 'primary')}${back}</div>`);
+    return;
+  }
+  const options = product.options.map((group, index) => {
+    const single = group.max === 1;
+    return `<fieldset class="option-group">
+      <legend>${escapeHtml(group.name)} · ${group.required ? 'مطلوب' : 'اختياري'} · حتى ${group.max}</legend>
+      ${single && !group.required ? `<label><input type="radio" name="option-${index}" value="" checked> بدون اختيار</label>` : ''}
+      ${group.items.map((item, itemIndex) => `<label>
+        <input type="${single ? 'radio' : 'checkbox'}" name="option-${index}" value="${itemIndex}" ${single && group.required ? 'required' : ''}>
+        ${escapeHtml(item.name)} ${item.full ? price(item.price) : item.price ? `+ ${price(item.price)}` : ''}
+      </label>`).join('')}
+    </fieldset>`;
+  }).join('');
+  showDialog(product.name, `${header}
+    <form id="product-form" data-id="${product.id}">
+      ${options}
+      <label class="form-field product-quantity">الكمية <input name="quantity" type="number" min="1" max="99" value="1" required></label>
+      <p id="product-total" role="status"></p>
+      <p class="form-error" id="product-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">أضف للسلة ${icon('bag')}</button>${back}</div>
+    </form>`);
+  updateProductPrice(content.querySelector('form'));
+}
+
+function formChoices(form, product) {
+  const data = new FormData(form);
+  return product.options.map((_, index) => data.getAll(`option-${index}`).filter(value => value !== '').map(Number));
+}
+
+function updateProductPrice(form) {
+  const product = productById.get(Number(form.dataset.id));
+  const selection = selectionFor(product, formChoices(form, product));
+  const quantity = form.elements.quantity.valueAsNumber;
+  document.querySelector('#product-total').innerHTML = selection?.total != null && quantity > 0
+    ? `مجموع الصنف ${price(selection.total * quantity)}` : 'أكمل الخيارات لحساب السعر.';
+}
+
+function addProduct(form) {
+  const product = productById.get(Number(form.dataset.id));
+  const selections = formChoices(form, product);
+  const selection = selectionFor(product, selections);
+  const error = form.querySelector('#product-error');
+  if (selection?.total == null) {
+    error.textContent = 'راجع الخيارات المطلوبة والحد الأقصى لكل مجموعة.';
+    error.hidden = false;
+    return;
+  }
+  const entry = cart.find(item => item.id === product.id && JSON.stringify(item.selections) === JSON.stringify(selections));
+  const quantity = form.elements.quantity.valueAsNumber;
+  if ((entry?.quantity ?? 0) + quantity > 99) {
+    error.textContent = 'وصلت للحد الأقصى لهذا الصنف في السلة.';
+    error.hidden = false;
+    return;
+  }
+  if (entry) entry.quantity += quantity;
+  else cart.push({ id: product.id, selections, quantity });
+  updateCart();
+  showCart();
+  toast.textContent = 'انضاف الصنف للسلة';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.textContent = ''; }, 2600);
+}
+
+function showCart() {
+  let total = 0;
+  const rows = cart.map((entry, index) => {
+    const product = productById.get(entry.id);
+    const selection = selectionFor(product, entry.selections);
+    const subtotal = selection.total * entry.quantity;
+    total += subtotal;
+    return `<div class="cart-row">
+      <div><strong>${escapeHtml(product.name)}</strong>
+        <small>${escapeHtml([storeById.get(product.store).name, ...selection.selected.map(item => item.name)].join(' · '))}</small>
+        <small><a class="text-link" href="${escapeHtml(product.url)}" target="_blank" rel="noopener noreferrer">افتح الصنف للطلب ${icon('arrow')}</a></small>
+      </div>
+      <div class="quantity">
+        <button type="button" data-action="decrease" data-id="${index}" aria-label="${entry.quantity === 1 ? 'حذف الصنف' : 'تقليل الكمية'}">−</button>
+        <strong>${entry.quantity}</strong>
+        <button type="button" data-action="increase" data-id="${index}" aria-label="زيادة الكمية" ${entry.quantity >= 99 ? 'disabled' : ''}>+</button>
+        ${price(subtotal)}
+      </div>
+    </div>`;
+  }).join('');
+  showDialog('سلّتك', rows
+    ? `<p class="dialog-intro">هذه قائمة محفوظة على جهازك. لإرسال الطلب، افتح الأصناف وأضفها إلى سلة الموقع الرسمي.</p>
+      ${rows}<p><strong>المجموع التقريبي ${price(total)}</strong></p>
+      <div class="dialog-actions">${external(official, 'انتقل لموقع الطلب الرسمي', 'primary')}</div>`
+    : '<p class="dialog-intro">السلة فارغة.</p><button class="button primary" type="button" data-action="close">تابع التسوّق</button>');
+}
+
+function changeQuantity(index, delta) {
+  const entry = cart[index];
+  entry.quantity += delta;
+  if (!entry.quantity) cart.splice(index, 1);
+  updateCart();
+  showCart();
+  const next = content.querySelector(`[data-action="${delta < 0 ? 'decrease' : 'increase'}"][data-id="${index}"]`);
+  if (next && !next.disabled) next.focus({ preventScroll: true });
+}
+
+function showSpecial() {
+  showDialog('توصاية خاصة', `
+    <p class="dialog-intro">اكتب توصايتك وافتح محادثة مع دعم الشعراوية للاستفسار عن إمكانية تنفيذها.</p>
+    <form id="special-form">
+      <label class="form-field">شو بدّك؟<textarea rows="3" name="request" maxlength="500" required placeholder="اكتب تفاصيل توصايتك"></textarea></label>
+      <div class="dialog-actions"><button class="button primary" type="submit">افتح واتساب ${icon('arrow')}</button>
+      ${external('https://shaarawi.store/special_order.php', 'التوصاية على الموقع الرسمي')}</div>
+    </form>`);
+}
+
+function showHelp() {
+  showDialog('مساعد المتجر', `
+    <p class="dialog-intro">اسأل عن صنف أو متجر. بيانات الكتالوج بتاريخ ${escapeHtml(date)}.</p>
+    <p class="muted" id="assistant-status" role="status">البحث المحلي في الكتالوج</p>
+    <div id="assistant-log" class="assistant-log" role="log" aria-label="المحادثة"></div>
+    <form id="help-form">
+      <label class="form-field">متجر أو صنف<input type="search" name="query" required placeholder="مثلاً كم سعر تاكو بيسترو؟"></label>
+      <div class="dialog-actions"><button class="button primary" type="submit">اسأل ${icon('search')}</button>
+      <button class="button outline" type="submit" name="browse">اعرض نتائج البحث</button>
+      ${external(support, 'تواصل مع الدعم')}</div>
+    </form>
+    <details class="assistant-settings">
+      <summary>المساعد الذكي</summary>
+      <p class="muted">عند التفعيل، تُرسل رسائلك إلى ElevenLabs وقد تُحفظ لمدة 7 أيام. تجنّب كتابة البيانات الشخصية.</p>
+      <button class="button outline" type="button" data-action="connect">تفعيل المساعد الذكي</button>
+    </details>`);
+}
+
+function assistantMatches(query) {
+  const ignored = new Set(['كم', 'شو', 'سعر', 'اسعار', 'عندكم', 'بدي', 'من', 'في', 'عن', 'هل', 'عند', 'ايش', 'ممكن', 'مطعم', 'متجر', 'مع', 'اللي', 'يوجد', 'فيه', 'شيكل', 'اريد', 'سعره', 'وين', 'منيو', 'قائمه']);
+  const words = searchTerms(query);
+  const terms = words.filter(word => !ignored.has(word));
+  const tokens = terms.length ? terms : words;
+  return {
+    stores: stores.filter(store => matches(storeSearch.get(store.id), tokens)).slice(0, 6),
+    products: products.filter(product => matches(`${productSearch.get(product.id)} ${storeSearch.get(product.store)}`, tokens)).slice(0, 12)
+  };
+}
+
+function assistantMessage(text, user = false) {
+  const log = document.querySelector('#assistant-log');
+  if (!log) return;
+  const message = document.createElement('p');
+  message.className = user ? 'assistant-message user-message' : 'assistant-message';
+  message.textContent = text;
+  log.append(message);
+  log.scrollTop = log.scrollHeight;
+}
+
+function localAnswer(query) {
+  const { stores: matches, products: items } = assistantMatches(query);
+  if (items.length) {
+    return items.slice(0, 5).map(item => {
+      const amount = item.range ? item.range.map(value => `₪${money.format(value)}`).join(' – ') : item.base === null ? 'السعر على الموقع الرسمي' : `₪${money.format(item.base)}`;
+      return `${item.name} · ${storeById.get(item.store).name} · ${item.available ? amount : 'غير متوفر في الكتالوج'}`;
+    }).join('\n');
+  }
+  if (matches.length) return matches.map(store => `${store.name} · ${store.description}`).join('\n');
+  if (/(توصيل|دلفري|رسوم|واتساب|دعم|تواصل)/.test(normalize(query))) return 'تواصل مع دعم الشعراوية على واتساب 972569704442+ للاستفسار عن التوصيل.';
+  return 'ما لقيت صنف مطابق. جرّب اسم الصنف أو المتجر.';
+}
+
+function setAssistantStatus(text) {
+  const status = document.querySelector('#assistant-status');
+  if (status) status.textContent = text;
+}
+
+function stopAssistant() {
+  assistantAttempt += 1;
+  clearTimeout(answerTimeout);
+  pendingQuestion = '';
+  const session = assistantSession;
+  assistantSession = null;
+  if (session) void session.endSession().catch(() => {});
+}
+
+async function connectAssistant(button) {
+  if (assistantSession || button.disabled) return;
+  const attempt = ++assistantAttempt;
+  button.disabled = true;
+  setAssistantStatus('جاري الاتصال بالمساعد الذكي...');
+  try {
+    const { Conversation } = await import('https://esm.sh/@elevenlabs/client');
+    if (attempt !== assistantAttempt) return;
+    const session = await Conversation.startSession({
+      agentId: 'agent_7801m97z7z4df1mbrryn2r6mekew',
+      textOnly: true,
+      connectionType: 'websocket',
+      clientTools: {
+        search_catalog: async ({ query }) => {
+          const { stores: matches, products: items } = assistantMatches(String(query ?? ''));
+          return {
+            date,
+            stores: matches.map(store => ({ id: store.id, name: store.name, count: store.count, description: store.description })),
+            products: items.map(item => ({
+              id: item.id, name: item.name, store: storeById.get(item.store).name, store_id: item.store,
+              base_price: item.base, price_range: item.range, available: item.available,
+              options: item.options.map(group => ({ name: group.name, required: group.required, max: group.max, choices: group.items }))
+            }))
+          };
+        },
+        get_product: async ({ product_id }) => productById.get(Number(product_id)) ?? { error: 'not found' },
+        get_store: async ({ store_id }) => {
+          const store = storeById.get(Number(store_id));
+          if (!store) return { error: 'not found' };
+          const menu = productsByStore.get(store.id).map(({ id, name, base, range, available }) => ({ id, name, base, range, available }));
+          return { ...store, menu };
+        }
+      },
+      onMessage: message => {
+        if (attempt !== assistantAttempt || message.source !== 'ai' || !message.message) return;
+        clearTimeout(answerTimeout);
+        pendingQuestion = '';
+        assistantMessage(message.message);
+      },
+      onDisconnect: () => {
+        if (attempt !== assistantAttempt) return;
+        const question = pendingQuestion;
+        assistantAttempt += 1;
+        assistantSession = null;
+        pendingQuestion = '';
+        clearTimeout(answerTimeout);
+        button.disabled = false;
+        setAssistantStatus('البحث المحلي في الكتالوج');
+        if (question) assistantMessage(localAnswer(question));
+      }
+    });
+    if (attempt !== assistantAttempt) {
+      await session.endSession();
+      return;
+    }
+    assistantSession = session;
+    setAssistantStatus('متصل بالمساعد الذكي');
+  } catch {
+    if (attempt !== assistantAttempt) return;
+    button.disabled = false;
+    setAssistantStatus('تعذر الاتصال. البحث المحلي متاح.');
+  }
+}
+
+function askAssistant(input, question) {
+  if (pendingQuestion) return;
+  assistantMessage(question, true);
+  input.value = '';
+  if (assistantSession) {
+    try {
+      pendingQuestion = question;
+      assistantSession.sendUserMessage(question);
+      answerTimeout = setTimeout(() => {
+        stopAssistant();
+        const connect = content.querySelector('[data-action="connect"]');
+        if (connect) connect.disabled = false;
+        setAssistantStatus('انتهت مهلة الاتصال. البحث المحلي متاح.');
+        assistantMessage(localAnswer(question));
+      }, 15000);
+      return;
+    } catch {
+      stopAssistant();
+      const connect = content.querySelector('[data-action="connect"]');
+      if (connect) connect.disabled = false;
+      setAssistantStatus('تعذر الاتصال. البحث المحلي متاح.');
+    }
+  }
+  assistantMessage(localAnswer(question));
+}
+
+document.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-action]');
+  if (!trigger) return;
+  const id = Number(trigger.dataset.id);
+  switch (trigger.dataset.action) {
+    case 'category': selectCategory(id); break;
+    case 'all':
+      categoryId = null;
+      search.value = '';
+      storeLimit = Infinity;
+      renderStores();
+      break;
+    case 'more': {
+      const firstNew = storeLimit;
+      storeLimit += storePageSize;
+      renderStores();
+      grid.querySelectorAll('.store-card')[firstNew]?.focus();
+      break;
+    }
+    case 'clear':
+      search.value = '';
+      renderStores();
+      search.focus();
+      break;
+    case 'menu-group':
+      activeGroup = trigger.dataset.group;
+      renderMenu();
+      break;
+    case 'product': showProduct(id); break;
+    case 'cart': showCart(); break;
+    case 'increase': changeQuantity(id, 1); break;
+    case 'decrease': changeQuantity(id, -1); break;
+    case 'special': showSpecial(); break;
+    case 'help': showHelp(); break;
+    case 'connect': void connectAssistant(trigger); break;
+    case 'close': dialog.close(); break;
+  }
+});
+
+window.addEventListener('hashchange', renderRoute);
+menuSearch.addEventListener('input', renderMenu);
+dialog.addEventListener('input', event => {
+  if (event.target.name === 'quantity') updateProductPrice(event.target.form);
+});
+
+search.addEventListener('input', () => {
+  storeLimit = storePageSize;
+  renderStores();
+});
+
+dialog.addEventListener('change', event => {
+  const form = event.target.closest('#product-form');
+  if (!form) return;
+  form.querySelector('#product-error').hidden = true;
+  updateProductPrice(form);
+});
+
+dialog.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  if (form.id === 'product-form') {
+    addProduct(form);
+    return;
+  }
+  const input = form.querySelector('textarea, input');
+  const value = input.value.trim();
+  if (!value) {
+    input.focus();
+    return;
+  }
+  if (form.id === 'special-form') {
+    window.open(`${support}?text=${encodeURIComponent(`مرحبا، بدي أستفسر عن توصاية خاصة: ${value}`)}`, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  if (event.submitter?.name !== 'browse') {
+    askAssistant(input, value);
+    return;
+  }
+  categoryId = null;
+  storeLimit = storePageSize;
+  search.value = value;
+  renderStores();
+  if (activeStore) {
+    window.location.hash = '#stores';
+    renderRoute();
+  }
+  dialog.close();
+  dialogTrigger = search;
+  search.focus();
+});
+
+updateCart();
+renderStores();
+renderRoute();
