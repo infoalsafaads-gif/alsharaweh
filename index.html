@@ -36,6 +36,7 @@
   </header>
 
   <main id="top">
+  <div id="home-view">
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="location"><span data-icon="pin"></span> عتيل ودير الغصون والمنطقة</p>
@@ -77,6 +78,10 @@
       </div>
       <div id="store-grid" class="store-grid"></div>
       <button id="more-stores" type="button" class="button outline more-stores" data-action="more" hidden>عرض المزيد <span data-icon="arrow"></span></button>
+      <section id="global-products" class="global-products" aria-labelledby="global-products-title" hidden>
+        <h3 id="global-products-title">الأصناف المطابقة</h3>
+        <div id="global-product-list" class="product-list"></div>
+      </section>
       <noscript><p>فعّل جافاسكربت لتصفّح الكتالوج أو <a href="https://www.shaarawi.store/">افتح موقع الطلب الرسمي</a>.</p></noscript>
     </section>
 
@@ -109,6 +114,20 @@
         <a class="text-link" href="https://wa.me/972569704442?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%20%D8%8C%20%D8%A8%D8%AF%D9%8A%20%D8%A3%D8%B3%D8%AA%D9%81%D8%B3%D8%B1%20%D8%B9%D9%86%20%D9%81%D8%B1%D8%B5%20%D8%A7%D9%84%D8%AA%D9%88%D8%B5%D9%8A%D9%84%2E" target="_blank" rel="noopener noreferrer">استفسر عن التوصيل <span data-icon="arrow"></span></a>
       </article>
     </section>
+  </div>
+  <section id="menu-view" class="wrap menu-view" aria-labelledby="menu-title" hidden>
+    <a class="text-link menu-back" href="#stores">كل المتاجر <span data-icon="arrow"></span></a>
+    <div id="menu-hero" class="menu-hero"></div>
+    <div class="section-heading menu-heading">
+      <div><h2>القائمة</h2><p id="menu-count" role="status"></p></div>
+      <label class="search">
+        <span data-icon="search"></span>
+        <input id="menu-search" type="search" aria-label="ابحث في قائمة المتجر" placeholder="ابحث في القائمة">
+      </label>
+    </div>
+    <div id="menu-groups" class="menu-groups"></div>
+    <div id="menu-products" class="product-list"></div>
+  </section>
   </main>
 
   <footer class="site-footer">

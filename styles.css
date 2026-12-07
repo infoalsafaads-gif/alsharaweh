@@ -170,3 +170,28 @@ dialog h2 { font-size: clamp(24px, 5vw, 33px); margin-inline-end: 45px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+
+.menu-view { min-height: 66vh; padding-block: 25px 52px; }
+.menu-back { margin-bottom: 18px; }
+.menu-hero { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--border); border-radius: 24px; background: var(--peach); overflow: hidden; }
+.menu-copy { align-self: center; padding: clamp(18px, 4vw, 46px); }
+.menu-copy h1 { margin: 0; font-size: clamp(35px, 5vw, 69px); line-height: 1.12; }
+.menu-hero img { height: 100%; width: 100%; max-height: 310px; object-fit: cover; }
+.menu-heading { margin-top: 26px; }
+.menu-groups { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.menu-groups .button[aria-pressed="true"] { color: #fff; background: var(--chili); }
+.product-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+.product-list .menu-row { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.global-products { margin-top: 25px; }
+.global-products h3 { font-size: 23px; }
+.product-quantity input { width: 75px; }
+@media (max-width: 700px) {
+  .menu-hero, .product-list { grid-template-columns: 1fr; }
+  .menu-hero img { max-height: 210px; }
+}
+
+.assistant-log { max-height: 240px; overflow: auto; display: grid; gap: 6px; }
+.assistant-message { background: var(--peach); border-radius: 10px; padding: 10px 12px; margin: 0; white-space: pre-line; line-height: 1.5; }
+.user-message { background: var(--chili); color: white; margin-inline-start: 18px; }
+.assistant-settings { margin-top: 15px; }
+.assistant-settings summary { cursor: pointer; }
